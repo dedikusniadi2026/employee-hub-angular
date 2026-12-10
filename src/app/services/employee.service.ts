@@ -22,31 +22,92 @@ export class EmployeeService {
     this.generateDummyData();
   }
 
+  // SELALU return clone, jangan pernah return referensi asli
   getEmployees(): Employee[] {
-    return [...this.employees];
+    return this.employees.map((e) => ({ ...e, birthDate: new Date(e.birthDate) }));
   }
 
   getEmployee(id: number): Employee | undefined {
-    return this.employees.find((employee) => employee.id === id);
+    const found = this.employees.find((employee) => employee.id === id);
+    if (!found) return undefined;
+    return { ...found, birthDate: new Date(found.birthDate) };
   }
 
-  addEmployee(employee: Employee): void {
-    employee.id = this.nextId++;
-    this.employees.unshift(employee);
+  // FIX: terima Omit, service yang bikin id. Form tidak boleh bikin id.
+  addEmployee(newEmployee: Omit<Employee, 'id'>): Employee {
+    // Validasi terakhir di service, jangan percaya UI 100%
+    const username = (newEmployee.username ?? '').trim();
+    if (!username) {
+      throw new Error('Username wajib diisi');
+    }
+    if (this.isUsernameTaken(username)) {
+      throw new Error('Username sudah dipakai');
+    }
+    if (newEmployee.basicSalary < 0) {
+      throw new Error('Basic salary tidak boleh negatif');
+    }
+
+    const employeeWithId: Employee = {
+      ...newEmployee,
+      // Clone + normalisasi di sini, jangan simpan referensi dari luar
+      username,
+      email: (newEmployee.email ?? '').trim().toLowerCase(),
+      firstName: (newEmployee.firstName ?? '').trim(),
+      lastName: (newEmployee.lastName ?? '').trim(),
+      description: (newEmployee.description ?? '').trim(),
+      birthDate: new Date(newEmployee.birthDate),
+      id: this.nextId++,
+    };
+
+    this.employees.unshift(employeeWithId);
     this.publishChanges();
+
+    // Return clone juga, supaya caller tidak bisa mutasi data internal
+    return { ...employeeWithId, birthDate: new Date(employeeWithId.birthDate) };
   }
 
   deleteEmployee(id: number): void {
+    const before = this.employees.length;
     this.employees = this.employees.filter((employee) => employee.id !== id);
-    this.publishChanges();
+    // Hanya publish kalau benar-benar ada yang terhapus
+    if (this.employees.length !== before) {
+      this.publishChanges();
+    }
+  }
+
+  // FIX: tambah excludeId untuk kebutuhan Edit
+  isUsernameTaken(username: string, excludeId?: number): boolean {
+    const normalized = username.trim().toLowerCase();
+    if (!normalized) return false;
+    return this.employees.some(
+      (e) =>
+        e.id !== excludeId &&
+        (e.username ?? '').trim().toLowerCase() === normalized
+    );
   }
 
   updateEmployee(employee: Employee): void {
     const index = this.employees.findIndex((item) => item.id === employee.id);
-    if (index >= 0) {
-      this.employees[index] = employee;
-      this.publishChanges();
+    if (index < 0) {
+      return;
     }
+
+    // Cek duplikat, tapi abaikan dirinya sendiri
+    if (this.isUsernameTaken(employee.username, employee.id)) {
+      throw new Error('Username sudah dipakai');
+    }
+
+    // Simpan CLONE, bukan referensi dari dialog
+    this.employees[index] = {
+      ...employee,
+      username: (employee.username ?? '').trim(),
+      email: (employee.email ?? '').trim().toLowerCase(),
+      firstName: (employee.firstName ?? '').trim(),
+      lastName: (employee.lastName ?? '').trim(),
+      description: (employee.description ?? '').trim(),
+      birthDate: new Date(employee.birthDate),
+    };
+    this.publishChanges();
   }
 
   private generateDummyData(): void {
@@ -65,11 +126,16 @@ export class EmployeeService {
       });
     }
 
-    this.nextId = this.employees.length + 1;
+    // FIX: jangan pakai length + 1, pakai max + 1
+    this.nextId =
+      this.employees.length === 0
+        ? 1
+        : Math.max(...this.employees.map((e) => e.id)) + 1;
     this.publishChanges();
   }
 
   private publishChanges(): void {
-    this.employeeSubject.next([...this.employees]);
+    // Publish clone juga
+    this.employeeSubject.next(this.getEmployees());
   }
 }

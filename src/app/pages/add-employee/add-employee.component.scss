@@ -19,6 +19,13 @@
     color: #1e293b;
   }
 
+  .group-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  flex: 1;
+}
+
   .page-subtitle {
     margin: 4px 0 0;
     font-size: 0.9rem;

@@ -1,8 +1,15 @@
 import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  FormBuilder,
+  ReactiveFormsModule,
+  Validators,
+  AbstractControl,
+  ValidationErrors,
+} from '@angular/forms';
 import { Router } from '@angular/router';
 import { ToastrService } from 'ngx-toastr';
+import Swal from 'sweetalert2';
 
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -15,10 +22,12 @@ import { MatOptionModule } from '@angular/material/core';
 
 import { Employee } from '../../models/employee';
 import { EmployeeService } from '../../services/employee.service';
-
 import { OnlyNumberDirective } from '../../shared/only-number.directive';
-
-import { APP_ROUTES, EMPLOYEE_GROUPS, EMPLOYEE_STATUSES } from '../../constants/employee.constants';
+import {
+  APP_ROUTES,
+  EMPLOYEE_GROUPS,
+  EMPLOYEE_STATUSES,
+} from '../../constants/employee.constants';
 import {
   requiredBasicSalaryValidators,
   requiredBirthDateValidators,
@@ -26,6 +35,17 @@ import {
 } from '../../validators/employee.validators';
 import { filterGroups } from '../../utils/group-filter.util';
 import { showEmployeeAddedToast } from '../../utils/employee-toast';
+
+// FIX BUG SPASI: "   " harus dianggap kosong
+function noWhitespaceValidator(
+  control: AbstractControl
+): ValidationErrors | null {
+  const value = control.value;
+  if (typeof value === 'string' && value.trim().length === 0 && value.length > 0) {
+    return { whitespace: true };
+  }
+  return null;
+}
 
 @Component({
   selector: 'app-add-employee',
@@ -59,16 +79,31 @@ export class AddEmployeeComponent {
   groupSearch = '';
   filteredGroups = [...this.groups];
 
+  // FIX BUG DOUBLE SUBMIT
+  isSubmitting = false;
+
   form = this.formBuilder.group({
-    username: ['', Validators.required],
-    firstName: ['', Validators.required],
-    lastName: ['', Validators.required],
+    username: [
+      '',
+      [Validators.required, noWhitespaceValidator, Validators.maxLength(50)],
+    ],
+    firstName: [
+      '',
+      [Validators.required, noWhitespaceValidator, Validators.maxLength(50)],
+    ],
+    lastName: [
+      '',
+      [Validators.required, noWhitespaceValidator, Validators.maxLength(50)],
+    ],
     email: ['', requiredEmailValidators],
     birthDate: ['', requiredBirthDateValidators],
     basicSalary: [null as number | null, requiredBasicSalaryValidators],
     status: ['', Validators.required],
     group: ['', Validators.required],
-    description: ['', Validators.required],
+    description: [
+      '',
+      [Validators.required, noWhitespaceValidator, Validators.maxLength(500)],
+    ],
   });
 
   onGroupSearch(searchText: string): void {
@@ -81,37 +116,96 @@ export class AddEmployeeComponent {
     this.filteredGroups = [...this.groups];
   }
 
+  onGroupClosed(): void {
+    this.groupSearch = '';
+    this.filteredGroups = [...this.groups];
+  }
+
   save(): void {
+    if (this.isSubmitting) {
+      return;
+    }
+
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
     }
 
     const formValue = this.form.getRawValue();
-    const newEmployee = this.buildEmployeePayload(formValue);
 
-    this.employeeService.addEmployee(newEmployee as Employee);
-    showEmployeeAddedToast(this.toastr, newEmployee);
-    this.router.navigate([APP_ROUTES.employees]);
+    // Normalisasi: trim + email lowercase
+    const username = (formValue.username ?? '').trim();
+    const email = (formValue.email ?? '').trim().toLowerCase();
+
+    // FIX: pakai isTaken yang sudah dihitung, JANGAN panggil isUsernameTaken lagi
+    // karena method itu belum ada di EmployeeService-mu
+    const isTaken = this.employeeService
+      .getEmployees()
+      .some(
+        (e) => (e.username ?? '').trim().toLowerCase() === username.toLowerCase()
+      );
+
+    if (isTaken) {
+      this.form.get('username')?.setErrors({ duplicate: true });
+      this.form.get('username')?.markAsTouched();
+      return;
+    }
+
+    this.isSubmitting = true;
+
+    try {
+      const newEmployee = this.buildEmployeePayload(formValue, username, email);
+      this.employeeService.addEmployee(newEmployee);
+      showEmployeeAddedToast(this.toastr, newEmployee);
+      this.router.navigate([APP_ROUTES.employees]);
+    } finally {
+      this.isSubmitting = false;
+    }
   }
 
-  cancel(): void {
-    this.router.navigate([APP_ROUTES.employees]);
+  async cancel(): Promise<void> {
+    if (!this.form.dirty) {
+      this.router.navigate([APP_ROUTES.employees]);
+      return;
+    }
+
+    const result = await Swal.fire({
+      title: 'Batalkan pengisian?',
+      text: 'Data yang sudah kamu isi akan hilang.',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: 'Ya, batalkan',
+      cancelButtonText: 'Lanjut isi',
+      reverseButtons: true,
+      focusCancel: true,
+    });
+
+    if (result.isConfirmed) {
+      this.router.navigate([APP_ROUTES.employees]);
+    }
   }
 
-  private buildEmployeePayload(
-    formValue: ReturnType<typeof this.form.getRawValue>,
-  ): Omit<Employee, 'id'> {
-    return {
-      username: formValue.username!,
-      firstName: formValue.firstName!,
-      lastName: formValue.lastName!,
-      email: formValue.email!,
-      birthDate: new Date(formValue.birthDate!),
-      basicSalary: Number(formValue.basicSalary),
-      status: formValue.status!,
-      group: formValue.group!,
-      description: formValue.description!,
-    };
+ private buildEmployeePayload(
+  formValue: ReturnType<typeof this.form.getRawValue>,
+  username: string,
+  email: string
+): Omit<Employee, 'id'> {
+  const birthDateRaw = formValue.birthDate;
+  const birthDate = birthDateRaw ? new Date(birthDateRaw as any) : new Date(NaN);
+  if (isNaN(birthDate.getTime())) {
+    throw new Error('Invalid birthDate');
   }
+
+  return {
+    username,
+    firstName: (formValue.firstName ?? '').trim(),
+    lastName: (formValue.lastName ?? '').trim(),
+    email,
+    birthDate,
+    basicSalary: Number(formValue.basicSalary),
+    status: formValue.status!,
+    group: formValue.group!,
+    description: (formValue.description ?? '').trim(),
+  };
+}
 }

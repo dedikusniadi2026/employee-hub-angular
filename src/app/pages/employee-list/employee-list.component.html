@@ -159,12 +159,10 @@
     </div>
 
     <mat-paginator
-      [pageSize]="pageSize"
       [pageSizeOptions]="pageSizeOptions"
-      [hidePageSize]="true"
-      showFirstLastButtons
-      class="table-paginator"
-    >
+      [pageSize]="pageSize"
+      (page)="onPageChange($event)"
+      showFirstLastButtons>
     </mat-paginator>
   </div>
 </div>

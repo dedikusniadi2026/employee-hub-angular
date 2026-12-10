@@ -1,10 +1,18 @@
-import { AfterViewInit, Component, inject, OnInit, ViewChild } from '@angular/core';
+import {
+  AfterViewInit,
+  Component,
+  inject,
+  OnDestroy,
+  OnInit,
+  ViewChild,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { Subject, take } from 'rxjs';
 
 import { MatTableDataSource, MatTableModule } from '@angular/material/table';
-import { MatPaginator, MatPaginatorModule } from '@angular/material/paginator';
+import { MatPaginator, MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatSort, MatSortModule } from '@angular/material/sort';
 import { MatButtonModule } from '@angular/material/button';
 import { MatInputModule } from '@angular/material/input';
@@ -27,7 +35,10 @@ import {
   loadEmployeeListFilter,
   saveEmployeeListFilter,
 } from '../../utils/employee-filter.storage';
-import { showEmployeeDeletedToast, showEmployeeUpdatedToast } from '../../utils/employee-toast';
+import {
+  showEmployeeDeletedToast,
+  showEmployeeUpdatedToast,
+} from '../../utils/employee-toast';
 import { LucideIconComponent } from '../../shared/lucide-icon.component';
 
 const EDIT_EMPLOYEE_DIALOG_ID = 'edit-employee-dialog';
@@ -51,11 +62,12 @@ const EDIT_EMPLOYEE_DIALOG_ID = 'edit-employee-dialog';
   templateUrl: './employee-list.component.html',
   styleUrl: './employee-list.component.scss',
 })
-export class EmployeeListComponent implements OnInit, AfterViewInit {
+export class EmployeeListComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly employeeService = inject(EmployeeService);
   private readonly router = inject(Router);
   private readonly toastr = inject(ToastrService);
   private readonly dialog = inject(MatDialog);
+  private readonly destroy$ = new Subject<void>();
 
   readonly displayedColumns = [
     'id',
@@ -80,11 +92,20 @@ export class EmployeeListComponent implements OnInit, AfterViewInit {
 
   ngOnInit(): void {
     this.restoreFilters();
+    this.setupSorting();
     this.loadEmployees();
   }
 
   ngAfterViewInit(): void {
     this.connectTableHelpers();
+    if (this.paginator) {
+      this.paginator.pageSize = this.pageSize;
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
   }
 
   navigateToAddEmployee(): void {
@@ -100,23 +121,46 @@ export class EmployeeListComponent implements OnInit, AfterViewInit {
       return;
     }
 
+    // FIX: clone Date juga, jangan cuma spread
+    const employeeCopy: Employee = {
+      ...employee,
+      birthDate: new Date(employee.birthDate),
+    };
+
     const dialogRef = this.dialog.open(EditEmployeeComponent, {
       id: EDIT_EMPLOYEE_DIALOG_ID,
       width: '900px',
       disableClose: true,
-      data: { employee },
+      data: { employee: employeeCopy },
     });
 
-    dialogRef.afterClosed().subscribe((result) => {
-      if (!result) {
-        return;
-      }
+    // FIX: jangan pakai takeUntil(destroy$) untuk dialog.
+    // afterClosed sudah complete sendiri. Kalau pakai destroy$,
+    // hasil edit bisa hilang kalau component ke-destroy dulu.
+    dialogRef
+      .afterClosed()
+      .pipe(take(1))
+      .subscribe((result) => {
+        if (!result) {
+          return;
+        }
 
-      const updatedEmployee = result as Employee;
-      this.employeeService.updateEmployee(updatedEmployee);
-      this.refreshTable();
-      showEmployeeUpdatedToast(this.toastr, updatedEmployee);
-    });
+        const updatedEmployee = result as Employee;
+
+        // FIX: tangkap throw dari service (username duplikat)
+        try {
+          this.employeeService.updateEmployee(updatedEmployee);
+        } catch (e: any) {
+          this.toastr.error(
+            e?.message ?? 'Gagal update employee',
+            'Error'
+          );
+          return;
+        }
+
+        this.refreshTable(true);
+        showEmployeeUpdatedToast(this.toastr, updatedEmployee);
+      });
   }
 
   deleteEmployee(employee: Employee): void {
@@ -149,12 +193,15 @@ export class EmployeeListComponent implements OnInit, AfterViewInit {
       }
 
       this.employeeService.deleteEmployee(employee.id);
-      this.refreshTable();
+      this.refreshTable(true);
       showEmployeeDeletedToast(this.toastr, employee);
     });
   }
 
   applyFilter(): void {
+    this.usernameFilter = this.usernameFilter.trim();
+    this.emailFilter = this.emailFilter.trim();
+
     saveEmployeeListFilter({
       username: this.usernameFilter,
       email: this.emailFilter,
@@ -162,58 +209,108 @@ export class EmployeeListComponent implements OnInit, AfterViewInit {
 
     this.dataSource.data = this.getFilteredEmployees();
     this.connectTableHelpers();
+    this.paginator?.firstPage();
   }
 
   clearFilters(): void {
     this.usernameFilter = '';
     this.emailFilter = '';
     this.applyFilter();
-    this.paginator?.firstPage();
-}
+  }
+
+  onPageChange(event: PageEvent): void {
+    this.pageSize = event.pageSize;
+    // Simpan pageSize juga supaya tidak balik ke 10 tiap balik ke List
+    saveEmployeeListFilter({
+      username: this.usernameFilter,
+      email: this.emailFilter,
+      pageSize: this.pageSize,
+    });
+  }
 
   changePageSize(): void {
     if (!this.paginator) {
       return;
     }
-
     this.paginator.pageSize = this.pageSize;
     this.paginator.firstPage();
+    saveEmployeeListFilter({
+      username: this.usernameFilter,
+      email: this.emailFilter,
+      pageSize: this.pageSize,
+    });
   }
-
+  
   private restoreFilters(): void {
-    const savedFilter = loadEmployeeListFilter();
-    this.usernameFilter = savedFilter.username;
-    this.emailFilter = savedFilter.email;
-  }
+  const savedFilter = loadEmployeeListFilter();
+  this.usernameFilter = (savedFilter.username ?? '').trim();
+  this.emailFilter = (savedFilter.email ?? '').trim();
+  this.pageSize = savedFilter.pageSize ?? DEFAULT_PAGE_SIZE;
+}
 
   private loadEmployees(): void {
     this.dataSource.data = this.getFilteredEmployees();
   }
 
-  private refreshTable(): void {
+  private refreshTable(keepPage = true): void {
     const pageIndex = this.paginator?.pageIndex ?? 0;
     this.dataSource.data = this.getFilteredEmployees();
     this.connectTableHelpers();
 
-    if (this.paginator) {
-      const lastPageIndex = Math.max(0, this.paginator.getNumberOfPages() - 1);
-      this.paginator.pageSize = this.pageSize;
-      this.paginator.pageIndex = Math.min(pageIndex, lastPageIndex);
+    if (!this.paginator) {
+      return;
     }
+
+    if (!keepPage) {
+      this.paginator.firstPage();
+      return;
+    }
+
+    const lastPageIndex = Math.max(0, this.paginator.getNumberOfPages() - 1);
+    this.paginator.pageIndex = Math.min(pageIndex, lastPageIndex);
   }
 
   private getFilteredEmployees(): Employee[] {
-    return this.employeeService.getEmployees().filter((employee) => this.matchesFilters(employee));
+    return this.employeeService
+      .getEmployees()
+      .filter((employee) => this.matchesFilters(employee));
   }
 
   private matchesFilters(employee: Employee): boolean {
-    const usernameQuery = this.usernameFilter.toLowerCase();
-    const emailQuery = this.emailFilter.toLowerCase();
+    const usernameQuery = this.usernameFilter.trim().toLowerCase();
+    const emailQuery = this.emailFilter.trim().toLowerCase();
+    const username = (employee.username ?? '').toLowerCase();
+    const email = (employee.email ?? '').toLowerCase();
+    return username.includes(usernameQuery) && email.includes(emailQuery);
+  }
 
-    const usernameMatch = employee.username.toLowerCase().includes(usernameQuery);
-    const emailMatch = employee.email.toLowerCase().includes(emailQuery);
-
-    return usernameMatch && emailMatch;
+  private setupSorting(): void {
+    // FIX: tanpa any, pakai switch eksplisit supaya typo ketahuan di compile
+    this.dataSource.sortingDataAccessor = (
+      employee: Employee,
+      property: string
+    ) => {
+      switch (property) {
+        case 'name':
+          return `${employee.firstName ?? ''} ${employee.lastName ?? ''}`
+            .trim()
+            .toLowerCase();
+        case 'id':
+          return employee.id;
+        case 'username':
+          return (employee.username ?? '').toLowerCase();
+        case 'email':
+          return (employee.email ?? '').toLowerCase();
+        case 'status':
+          return (employee.status ?? '').toLowerCase();
+        case 'group':
+          return (employee.group ?? '').toLowerCase();
+        case 'basicSalary':
+          return employee.basicSalary;
+        default:
+          return '';
+      }
+    };
   }
 
   private connectTableHelpers(): void {

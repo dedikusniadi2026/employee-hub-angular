@@ -30,7 +30,7 @@
       </div>
     </div>
 
-      <div class="brand-footer">v1.0.0</div>
+    <div class="brand-footer">v1.0.0</div>
   </section>
 
   <section class="form-panel">
@@ -48,10 +48,23 @@
       <form [formGroup]="loginForm" (ngSubmit)="login()" class="login-form">
         <mat-form-field appearance="outline" class="field" hideRequiredMarker>
           <mat-label>Username <span class="required">*</span></mat-label>
-          <input matInput type="text" formControlName="username" autocomplete="username" />
+          <input
+            matInput
+            type="text"
+            formControlName="username"
+            autocomplete="username"
+            maxlength="50"
+          />
 
-          <mat-error *ngIf="submitted && loginForm.controls.username.invalid">
-            Username wajib diisi
+          <!-- FIX: bedakan pesan per error, jangan 1 pesan generik -->
+          <mat-error *ngIf="loginForm.controls.username.hasError('required')">
+            Username is required
+          </mat-error>
+          <mat-error *ngIf="loginForm.controls.username.hasError('whitespace')">
+            Username cannot be only spaces
+          </mat-error>
+          <mat-error *ngIf="loginForm.controls.username.hasError('maxlength')">
+            Username max 50 characters
           </mat-error>
         </mat-form-field>
 
@@ -61,19 +74,28 @@
             matInput
             [type]="hidePassword ? 'password' : 'text'"
             formControlName="password"
-            autocomplete="current-password"/>
-            <button
+            autocomplete="current-password"
+            maxlength="100"
+          />
+          <button
             mat-icon-button
             matSuffix
             type="button"
             (click)="hidePassword = !hidePassword"
             [attr.aria-label]="hidePassword ? 'Show password' : 'Hide password'"
-            class="toggle-btn">
+            class="toggle-btn"
+          >
             <app-lucide-icon [name]="hidePassword ? 'eye-off' : 'eye'" [size]="18" />
           </button>
 
-          <mat-error *ngIf="submitted && loginForm.controls.password.invalid">
-            Password wajib diisi
+          <mat-error *ngIf="loginForm.controls.password.hasError('required')">
+            Password is required
+          </mat-error>
+          <mat-error *ngIf="loginForm.controls.password.hasError('whitespace')">
+            Password cannot be only spaces
+          </mat-error>
+          <mat-error *ngIf="loginForm.controls.password.hasError('maxlength')">
+            Password max 100 characters
           </mat-error>
         </mat-form-field>
 
@@ -82,8 +104,15 @@
           <span>{{ errorMessage }}</span>
         </div>
 
-        <button mat-flat-button color="primary" class="login-button" type="submit">
-          Sign in
+        <!-- FIX: pakai isSubmitting, jangan biarkan double-click -->
+        <button
+          mat-flat-button
+          color="primary"
+          class="login-button"
+          type="submit"
+          [disabled]="isSubmitting"
+        >
+          {{ isSubmitting ? 'Signing in...' : 'Sign in' }}
           <app-lucide-icon name="arrow-right" [size]="20" />
         </button>
       </form>
@@ -92,7 +121,6 @@
         <app-lucide-icon name="lock" [size]="16" />
         <span>For authorized employee accounts</span>
       </div>
-
     </div>
   </section>
 </main>

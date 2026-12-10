@@ -1,12 +1,17 @@
-import { Component, inject, OnInit } from '@angular/core';
+import { Component, inject, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
-
+import { Subject, takeUntil } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
-
+import { ToastrService } from 'ngx-toastr';
 import { Employee } from '../../models/employee';
 import { EmployeeService } from '../../services/employee.service';
 import { APP_ROUTES } from '../../constants/employee.constants';
+
+const salaryFormatter = new Intl.NumberFormat('id-ID', {
+  style: 'currency', currency: 'IDR',
+  minimumFractionDigits: 2, maximumFractionDigits: 2,
+});
 
 @Component({
   selector: 'app-employee-detail',
@@ -15,36 +20,45 @@ import { APP_ROUTES } from '../../constants/employee.constants';
   templateUrl: './employee-detail.component.html',
   styleUrls: ['./employee-detail.component.scss'],
 })
-export class EmployeeDetailComponent implements OnInit {
+export class EmployeeDetailComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly employeeService = inject(EmployeeService);
+  private readonly toastr = inject(ToastrService);
+  private readonly destroy$ = new Subject<void>();
 
   employee: Employee | undefined;
+  isNotFound = false;
 
   ngOnInit(): void {
-    const id = Number(this.route.snapshot.paramMap.get('id'));
-    if (!Number.isFinite(id)) {
-      return;
-    }
-
-    this.employee = this.employeeService.getEmployee(id);
+    this.route.paramMap.pipe(takeUntil(this.destroy$)).subscribe((params) => {
+      this.loadEmployee(params.get('id'));
+    });
   }
+  ngOnDestroy(): void { this.destroy$.next(); this.destroy$.complete(); }
+  backToEmployeeList(): void { this.router.navigate([APP_ROUTES.employees]); }
 
-  backToEmployeeList(): void {
-    this.router.navigate([APP_ROUTES.employees]);
+  getInitials(e: Employee): string {
+    const f = (e.firstName || '').trim().charAt(0);
+    const l = (e.lastName || '').trim().charAt(0);
+    return `${f}${l}`.toUpperCase() || '?';
   }
-
   formatBasicSalary(value: number | undefined | null): string {
-    const amount = typeof value === 'number' ? value : 0;
-
-    return new Intl.NumberFormat('id-ID', {
-      style: 'currency',
-      currency: 'IDR',
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })
-      .format(amount)
-      .replace('Rp', 'Rp.');
+    const amount = typeof value === 'number' && Number.isFinite(value) ? value : 0;
+    return salaryFormatter.format(amount).replace('Rp', 'Rp.');
+  }
+  private loadEmployee(idParam: string | null): void {
+    this.isNotFound = false; this.employee = undefined;
+    if (idParam == null || idParam.trim() === '') { this.handleNotFound('ID karyawan tidak valid'); return; }
+    const id = Number(idParam);
+    if (!Number.isInteger(id) || id <= 0) { this.handleNotFound('ID karyawan tidak valid'); return; }
+    const found = this.employeeService.getEmployee(id);
+    if (!found) { this.handleNotFound('Karyawan tidak ditemukan'); return; }
+    this.employee = found;
+  }
+  private handleNotFound(message: string): void {
+    this.isNotFound = true;
+    this.employee = undefined;
+    this.toastr.error(message, 'Error');
   }
 }

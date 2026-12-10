@@ -10,9 +10,9 @@
   <ng-container *ngIf="employee as e; else notFound">
     <section class="detail-card" aria-labelledby="employee-name">
       <div class="profile-header">
-        <div class="profile-avatar" aria-hidden="true">
-          {{ e.firstName.charAt(0) }}{{ e.lastName.charAt(0) }}
-        </div>
+       <div class="profile-avatar" aria-hidden="true">
+  {{ getInitials(e) }}
+</div>
 
         <div class="profile-summary">
           <span class="profile-eyebrow">EMPLOYEE PROFILE</span>
