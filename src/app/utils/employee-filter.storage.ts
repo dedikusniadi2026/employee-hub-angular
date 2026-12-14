@@ -7,13 +7,15 @@ import {
 export interface EmployeeListFilter {
   username: string;
   email: string;
-  pageSize?: number;
+  pageSize: number;
+  pageIndex: number;
 }
 
 const EMPTY_FILTER: EmployeeListFilter = {
   username: '',
   email: '',
   pageSize: DEFAULT_PAGE_SIZE,
+  pageIndex: 0,
 };
 
 function isStorageAvailable(): boolean {
@@ -34,19 +36,22 @@ function toSafeString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-// FIX: validasi pageSize. Jangan percaya apa yang ada di sessionStorage,
-// karena user bisa ubah lewat DevTools.
 function toSafePageSize(value: unknown): number {
   if (typeof value !== 'number' || !Number.isInteger(value)) {
     return DEFAULT_PAGE_SIZE;
   }
-  // FIX: PAGE_SIZE_OPTIONS itu readonly [5,10,25,50] karena `as const`,
-  // jadi .includes() tidak terima `number` sembarang.
-  // Cast ke readonly number[] dulu, atau pakai .some()
+
   if (!(PAGE_SIZE_OPTIONS as readonly number[]).includes(value)) {
     return DEFAULT_PAGE_SIZE;
   }
   return value;
+}
+
+function toSafePageIndex(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isInteger(value)) {
+    return 0;
+  }
+  return Math.max(0, value);
 }
 
 export function loadEmployeeListFilter(): EmployeeListFilter {
@@ -72,6 +77,7 @@ export function loadEmployeeListFilter(): EmployeeListFilter {
       username: toSafeString(record['username']),
       email: toSafeString(record['email']),
       pageSize: toSafePageSize(record['pageSize']),
+      pageIndex: toSafePageIndex(record['pageIndex']),
     };
   } catch {
     return { ...EMPTY_FILTER };
@@ -86,9 +92,6 @@ export function saveEmployeeListFilter(
   }
 
   try {
-    // FIX UTAMA: MERGE, bukan timpa total.
-    // Kalau applyFilter tidak kirim pageSize, pakai yang lama.
-    // Kalau onPageChange tidak kirim username baru, pakai yang lama.
     const prev = loadEmployeeListFilter();
 
     const merged: EmployeeListFilter = {
@@ -102,6 +105,10 @@ export function saveEmployeeListFilter(
         filter.pageSize !== undefined
           ? toSafePageSize(filter.pageSize)
           : prev.pageSize,
+      pageIndex:
+        filter.pageIndex !== undefined
+          ? toSafePageIndex(filter.pageIndex)
+          : prev.pageIndex,
     };
 
     sessionStorage.setItem(
@@ -109,7 +116,6 @@ export function saveEmployeeListFilter(
       JSON.stringify(merged)
     );
   } catch {
-    // Sengaja diam, supaya quota exceeded tidak bikin app crash
   }
 }
 
@@ -121,6 +127,5 @@ export function clearEmployeeListFilter(): void {
   try {
     sessionStorage.removeItem(EMPLOYEE_FILTER_STORAGE_KEY);
   } catch {
-    // Sengaja diam
   }
 }

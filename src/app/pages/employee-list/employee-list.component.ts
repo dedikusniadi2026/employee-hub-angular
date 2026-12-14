@@ -9,7 +9,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { Subject, take } from 'rxjs';
+import { Subject, debounceTime, distinctUntilChanged, takeUntil } from 'rxjs';
 
 import { MatTableDataSource, MatTableModule } from '@angular/material/table';
 import { MatPaginator, MatPaginatorModule, PageEvent } from '@angular/material/paginator';
@@ -18,14 +18,11 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatInputModule } from '@angular/material/input';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
-import { MatDialog } from '@angular/material/dialog';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { ToastrService } from 'ngx-toastr';
-import Swal from 'sweetalert2';
 
 import { Employee } from '../../models/employee';
 import { EmployeeService } from '../../services/employee.service';
-import { EditEmployeeComponent } from '../edit-employee/edit-employee.component';
 import {
   APP_ROUTES,
   DEFAULT_PAGE_SIZE,
@@ -35,13 +32,7 @@ import {
   loadEmployeeListFilter,
   saveEmployeeListFilter,
 } from '../../utils/employee-filter.storage';
-import {
-  showEmployeeDeletedToast,
-  showEmployeeUpdatedToast,
-} from '../../utils/employee-toast';
 import { LucideIconComponent } from '../../shared/lucide-icon.component';
-
-const EDIT_EMPLOYEE_DIALOG_ID = 'edit-employee-dialog';
 
 @Component({
   selector: 'app-employee-list',
@@ -66,7 +57,8 @@ export class EmployeeListComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly employeeService = inject(EmployeeService);
   private readonly router = inject(Router);
   private readonly toastr = inject(ToastrService);
-  private readonly dialog = inject(MatDialog);
+
+  private readonly filterChange$ = new Subject<void>();
   private readonly destroy$ = new Subject<void>();
 
   readonly displayedColumns = [
@@ -74,8 +66,11 @@ export class EmployeeListComponent implements OnInit, AfterViewInit, OnDestroy {
     'username',
     'name',
     'email',
+    'birthDate',
+    'basicSalary',
     'status',
     'group',
+    'description',
     'action',
   ] as const;
 
@@ -86,6 +81,7 @@ export class EmployeeListComponent implements OnInit, AfterViewInit, OnDestroy {
   usernameFilter = '';
   emailFilter = '';
   pageSize = DEFAULT_PAGE_SIZE;
+  pageIndex = 0;
 
   @ViewChild(MatPaginator) paginator!: MatPaginator;
   @ViewChild(MatSort) sort!: MatSort;
@@ -94,18 +90,26 @@ export class EmployeeListComponent implements OnInit, AfterViewInit, OnDestroy {
     this.restoreFilters();
     this.setupSorting();
     this.loadEmployees();
+
+    this.filterChange$
+      .pipe(debounceTime(300), distinctUntilChanged(), takeUntil(this.destroy$))
+      .subscribe(() => this.applyFilter());
   }
 
   ngAfterViewInit(): void {
-    this.connectTableHelpers();
+    this.dataSource.paginator = this.paginator;
+    this.dataSource.sort = this.sort;
+
     if (this.paginator) {
       this.paginator.pageSize = this.pageSize;
+      this.paginator.pageIndex = this.clampPageIndex(this.pageIndex);
     }
   }
 
   ngOnDestroy(): void {
     this.destroy$.next();
     this.destroy$.complete();
+    this.filterChange$.complete();
   }
 
   navigateToAddEmployee(): void {
@@ -113,103 +117,60 @@ export class EmployeeListComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   viewDetail(employee: Employee): void {
+    if (employee?.id == null) {
+      return;
+    }
+    this.persistFilterState();
     this.router.navigate([APP_ROUTES.employeeDetail(employee.id)]);
   }
 
+  // SOAL: Edit adalah DUMMY. Hanya toast kuning, data TIDAK diubah.
   editEmployee(employee: Employee): void {
-    if (this.dialog.getDialogById(EDIT_EMPLOYEE_DIALOG_ID)) {
+    if (!employee) {
       return;
     }
-
-    // FIX: clone Date juga, jangan cuma spread
-    const employeeCopy: Employee = {
-      ...employee,
-      birthDate: new Date(employee.birthDate),
-    };
-
-    const dialogRef = this.dialog.open(EditEmployeeComponent, {
-      id: EDIT_EMPLOYEE_DIALOG_ID,
-      width: '900px',
-      disableClose: true,
-      data: { employee: employeeCopy },
-    });
-
-    // FIX: jangan pakai takeUntil(destroy$) untuk dialog.
-    // afterClosed sudah complete sendiri. Kalau pakai destroy$,
-    // hasil edit bisa hilang kalau component ke-destroy dulu.
-    dialogRef
-      .afterClosed()
-      .pipe(take(1))
-      .subscribe((result) => {
-        if (!result) {
-          return;
-        }
-
-        const updatedEmployee = result as Employee;
-
-        // FIX: tangkap throw dari service (username duplikat)
-        try {
-          this.employeeService.updateEmployee(updatedEmployee);
-        } catch (e: any) {
-          this.toastr.error(
-            e?.message ?? 'Gagal update employee',
-            'Error'
-          );
-          return;
-        }
-
-        this.refreshTable(true);
-        showEmployeeUpdatedToast(this.toastr, updatedEmployee);
-      });
+    this.toastr.warning(
+      `Edit ${employee.firstName ?? ''} ${employee.lastName ?? ''} (dummy)`,
+      'Edit',
+      { toastClass: 'toast toast-warning' }
+    );
   }
 
+  // SOAL: Delete adalah DUMMY. Hanya toast merah, data TIDAK dihapus.
   deleteEmployee(employee: Employee): void {
-    Swal.fire({
-      title: 'Hapus data karyawan?',
-      text: `${employee.firstName} ${employee.lastName} akan dihapus dari daftar karyawan.`,
-      icon: 'warning',
-      showCancelButton: true,
-      confirmButtonText: 'Ya, hapus',
-      cancelButtonText: 'Batal',
-      reverseButtons: true,
-      focusCancel: true,
-      buttonsStyling: false,
-      iconColor: '#d92d20',
-      width: 420,
-      padding: '28px',
-      backdrop: 'rgba(16, 37, 68, 0.48)',
-      customClass: {
-        popup: 'delete-confirm-popup',
-        title: 'delete-confirm-title',
-        htmlContainer: 'delete-confirm-message',
-        icon: 'delete-confirm-icon',
-        actions: 'delete-confirm-actions',
-        confirmButton: 'delete-confirm-button',
-        cancelButton: 'delete-cancel-button',
-      },
-    }).then((result) => {
-      if (!result.isConfirmed) {
-        return;
-      }
+    if (!employee) {
+      return;
+    }
+    this.toastr.error(
+      `Delete ${employee.firstName ?? ''} ${employee.lastName ?? ''} (dummy)`,
+      'Delete',
+      { toastClass: 'toast toast-error' }
+    );
+  }
 
-      this.employeeService.deleteEmployee(employee.id);
-      this.refreshTable(true);
-      showEmployeeDeletedToast(this.toastr, employee);
-    });
+  onUsernameChange(value: string): void {
+    this.usernameFilter = value ?? '';
+    this.filterChange$.next();
+  }
+
+  onEmailChange(value: string): void {
+    this.emailFilter = value ?? '';
+    this.filterChange$.next();
+  }
+
+  getInitials(employee: Employee): string {
+    const first = (employee?.firstName ?? '').trim().charAt(0) || '?';
+    const last = (employee?.lastName ?? '').trim().charAt(0) || '';
+    return `${first}${last}`.toUpperCase();
   }
 
   applyFilter(): void {
     this.usernameFilter = this.usernameFilter.trim();
     this.emailFilter = this.emailFilter.trim();
+    this.pageIndex = 0;
 
-    saveEmployeeListFilter({
-      username: this.usernameFilter,
-      email: this.emailFilter,
-    });
-
-    this.dataSource.data = this.getFilteredEmployees();
-    this.connectTableHelpers();
-    this.paginator?.firstPage();
+    this.persistFilterState();
+    this.reloadAndResetToFirstPage();
   }
 
   clearFilters(): void {
@@ -220,12 +181,8 @@ export class EmployeeListComponent implements OnInit, AfterViewInit, OnDestroy {
 
   onPageChange(event: PageEvent): void {
     this.pageSize = event.pageSize;
-    // Simpan pageSize juga supaya tidak balik ke 10 tiap balik ke List
-    saveEmployeeListFilter({
-      username: this.usernameFilter,
-      email: this.emailFilter,
-      pageSize: this.pageSize,
-    });
+    this.pageIndex = event.pageIndex;
+    this.persistFilterState();
   }
 
   changePageSize(): void {
@@ -234,40 +191,30 @@ export class EmployeeListComponent implements OnInit, AfterViewInit, OnDestroy {
     }
     this.paginator.pageSize = this.pageSize;
     this.paginator.firstPage();
-    saveEmployeeListFilter({
-      username: this.usernameFilter,
-      email: this.emailFilter,
-      pageSize: this.pageSize,
-    });
+    this.pageIndex = 0;
+    this.persistFilterState();
   }
-  
+
   private restoreFilters(): void {
-  const savedFilter = loadEmployeeListFilter();
-  this.usernameFilter = (savedFilter.username ?? '').trim();
-  this.emailFilter = (savedFilter.email ?? '').trim();
-  this.pageSize = savedFilter.pageSize ?? DEFAULT_PAGE_SIZE;
-}
+    const savedFilter = loadEmployeeListFilter();
+    this.usernameFilter = (savedFilter.username ?? '').trim();
+    this.emailFilter = (savedFilter.email ?? '').trim();
+    this.pageSize = this.normalizePageSize(
+      savedFilter.pageSize ?? DEFAULT_PAGE_SIZE
+    );
+    this.pageIndex = savedFilter.pageIndex ?? 0;
+  }
 
   private loadEmployees(): void {
     this.dataSource.data = this.getFilteredEmployees();
   }
 
-  private refreshTable(keepPage = true): void {
-    const pageIndex = this.paginator?.pageIndex ?? 0;
+  private reloadAndResetToFirstPage(): void {
     this.dataSource.data = this.getFilteredEmployees();
-    this.connectTableHelpers();
-
-    if (!this.paginator) {
-      return;
-    }
-
-    if (!keepPage) {
+    if (this.paginator) {
       this.paginator.firstPage();
-      return;
+      this.pageIndex = 0;
     }
-
-    const lastPageIndex = Math.max(0, this.paginator.getNumberOfPages() - 1);
-    this.paginator.pageIndex = Math.min(pageIndex, lastPageIndex);
   }
 
   private getFilteredEmployees(): Employee[] {
@@ -285,36 +232,58 @@ export class EmployeeListComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private setupSorting(): void {
-    // FIX: tanpa any, pakai switch eksplisit supaya typo ketahuan di compile
     this.dataSource.sortingDataAccessor = (
       employee: Employee,
       property: string
-    ) => {
+    ): string | number => {
       switch (property) {
         case 'name':
           return `${employee.firstName ?? ''} ${employee.lastName ?? ''}`
             .trim()
             .toLowerCase();
         case 'id':
-          return employee.id;
+          return employee.id ?? 0;
         case 'username':
           return (employee.username ?? '').toLowerCase();
         case 'email':
           return (employee.email ?? '').toLowerCase();
+        case 'birthDate': {
+          const time = new Date(employee.birthDate).getTime();
+          return Number.isNaN(time) ? 0 : time;
+        }
+        case 'basicSalary':
+          return employee.basicSalary ?? 0;
         case 'status':
           return (employee.status ?? '').toLowerCase();
         case 'group':
           return (employee.group ?? '').toLowerCase();
-        case 'basicSalary':
-          return employee.basicSalary;
+        case 'description':
+          return String(employee.description ?? '').toLowerCase();
         default:
           return '';
       }
     };
   }
 
-  private connectTableHelpers(): void {
-    this.dataSource.paginator = this.paginator;
-    this.dataSource.sort = this.sort;
+  private persistFilterState(): void {
+    saveEmployeeListFilter({
+      username: this.usernameFilter,
+      email: this.emailFilter,
+      pageSize: this.pageSize,
+      pageIndex: this.pageIndex,
+    });
+  }
+
+  private normalizePageSize(pageSize: number): number {
+    const allowed = PAGE_SIZE_OPTIONS as readonly number[];
+    return allowed.includes(pageSize) ? pageSize : DEFAULT_PAGE_SIZE;
+  }
+
+  private clampPageIndex(pageIndex: number): number {
+    if (!this.paginator) {
+      return 0;
+    }
+    const lastPageIndex = Math.max(0, this.paginator.getNumberOfPages() - 1);
+    return Math.min(Math.max(0, pageIndex), lastPageIndex);
   }
 }

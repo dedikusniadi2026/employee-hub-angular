@@ -36,12 +36,11 @@ import {
 import { filterGroups } from '../../utils/group-filter.util';
 import { showEmployeeAddedToast } from '../../utils/employee-toast';
 
-// FIX BUG SPASI: "   " harus dianggap kosong
 function noWhitespaceValidator(
   control: AbstractControl
 ): ValidationErrors | null {
   const value = control.value;
-  if (typeof value === 'string' && value.trim().length === 0 && value.length > 0) {
+  if (typeof value === 'string' && value.length > 0 && value.trim().length === 0) {
     return { whitespace: true };
   }
   return null;
@@ -79,7 +78,7 @@ export class AddEmployeeComponent {
   groupSearch = '';
   filteredGroups = [...this.groups];
 
-  // FIX BUG DOUBLE SUBMIT
+  // Cegah double submit saat user klik Save 2 kali cepat.
   isSubmitting = false;
 
   form = this.formBuilder.group({
@@ -106,9 +105,10 @@ export class AddEmployeeComponent {
     ],
   });
 
-  onGroupSearch(searchText: string): void {
-    this.groupSearch = searchText;
-    this.filteredGroups = filterGroups(this.groups, searchText);
+  onGroupSearch(event: Event): void {
+    const value = (event.target as HTMLInputElement).value ?? '';
+    this.groupSearch = value;
+    this.filteredGroups = filterGroups(this.groups, value);
   }
 
   onGroupSelected(): void {
@@ -133,19 +133,12 @@ export class AddEmployeeComponent {
 
     const formValue = this.form.getRawValue();
 
-    // Normalisasi: trim + email lowercase
+    // Normalisasi: trim + email lowercase.
     const username = (formValue.username ?? '').trim();
     const email = (formValue.email ?? '').trim().toLowerCase();
 
-    // FIX: pakai isTaken yang sudah dihitung, JANGAN panggil isUsernameTaken lagi
-    // karena method itu belum ada di EmployeeService-mu
-    const isTaken = this.employeeService
-      .getEmployees()
-      .some(
-        (e) => (e.username ?? '').trim().toLowerCase() === username.toLowerCase()
-      );
-
-    if (isTaken) {
+    // Pakai method service, jangan load 100 data cuma untuk cek duplikat.
+    if (this.employeeService.isUsernameTaken(username)) {
       this.form.get('username')?.setErrors({ duplicate: true });
       this.form.get('username')?.markAsTouched();
       return;
@@ -158,6 +151,12 @@ export class AddEmployeeComponent {
       this.employeeService.addEmployee(newEmployee);
       showEmployeeAddedToast(this.toastr, newEmployee);
       this.router.navigate([APP_ROUTES.employees]);
+    } catch (error) {
+      // Jangan biarkan throw diam. Tampilkan pesan ke user.
+      this.toastr.error(
+        error instanceof Error ? error.message : 'Gagal menyimpan employee.',
+        'Error'
+      );
     } finally {
       this.isSubmitting = false;
     }
@@ -185,27 +184,31 @@ export class AddEmployeeComponent {
     }
   }
 
- private buildEmployeePayload(
-  formValue: ReturnType<typeof this.form.getRawValue>,
-  username: string,
-  email: string
-): Omit<Employee, 'id'> {
-  const birthDateRaw = formValue.birthDate;
-  const birthDate = birthDateRaw ? new Date(birthDateRaw as any) : new Date(NaN);
-  if (isNaN(birthDate.getTime())) {
-    throw new Error('Invalid birthDate');
-  }
+  private buildEmployeePayload(
+    formValue: ReturnType<typeof this.form.getRawValue>,
+    username: string,
+    email: string
+  ): Omit<Employee, 'id'> {
+    const birthDateRaw: unknown = formValue.birthDate;
+    const birthDate =
+      birthDateRaw instanceof Date
+        ? birthDateRaw
+        : new Date(birthDateRaw as string | number);
 
-  return {
-    username,
-    firstName: (formValue.firstName ?? '').trim(),
-    lastName: (formValue.lastName ?? '').trim(),
-    email,
-    birthDate,
-    basicSalary: Number(formValue.basicSalary),
-    status: formValue.status!,
-    group: formValue.group!,
-    description: (formValue.description ?? '').trim(),
-  };
-}
+    if (Number.isNaN(birthDate.getTime())) {
+      throw new Error('Birth date tidak valid.');
+    }
+
+    return {
+      username,
+      firstName: (formValue.firstName ?? '').trim(),
+      lastName: (formValue.lastName ?? '').trim(),
+      email,
+      birthDate,
+      basicSalary: Number(formValue.basicSalary),
+      status: formValue.status as Employee['status'],
+      group: formValue.group as Employee['group'],
+      description: (formValue.description ?? '').trim(),
+    };
+  }
 }

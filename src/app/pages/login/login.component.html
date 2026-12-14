@@ -56,7 +56,6 @@
             maxlength="50"
           />
 
-          <!-- FIX: bedakan pesan per error, jangan 1 pesan generik -->
           <mat-error *ngIf="loginForm.controls.username.hasError('required')">
             Username is required
           </mat-error>
@@ -104,7 +103,6 @@
           <span>{{ errorMessage }}</span>
         </div>
 
-        <!-- FIX: pakai isSubmitting, jangan biarkan double-click -->
         <button
           mat-flat-button
           color="primary"

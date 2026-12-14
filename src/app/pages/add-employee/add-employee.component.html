@@ -8,7 +8,7 @@
 
   <mat-card class="form-card">
     <mat-card-content>
-      <!-- FIX: pakai (ngSubmit) supaya Enter bisa save -->
+      <!-- Pakai (ngSubmit) supaya Enter bisa save -->
       <form [formGroup]="form" (ngSubmit)="save()" class="employee-form">
         <div class="form-row">
           <mat-form-field appearance="outline" class="form-field" hideRequiredMarker>
@@ -59,7 +59,6 @@
             <mat-datepicker-toggle matIconSuffix [for]="birthDatePicker"></mat-datepicker-toggle>
             <mat-datepicker #birthDatePicker></mat-datepicker>
             <mat-error *ngIf="form.controls.birthDate.hasError('required')">Birth Date is required</mat-error>
-            <!-- FIX: tampilkan error parse + invalidDate, kalau tidak user buta -->
             <mat-error *ngIf="form.controls.birthDate.hasError('matDatepickerParse')">Invalid date format</mat-error>
             <mat-error *ngIf="form.controls.birthDate.hasError('invalidDate')">Invalid date</mat-error>
             <mat-error *ngIf="form.controls.birthDate.hasError('maxDate')">Birth Date cannot be later than today</mat-error>
@@ -68,7 +67,7 @@
 
           <mat-form-field appearance="outline" class="form-field" hideRequiredMarker>
             <mat-label>Basic Salary <span class="required-marker" aria-hidden="true">*</span></mat-label>
-            <!-- FIX: type=text + inputmode numeric, biar OnlyNumberDirective yang pegang kontrol, bukan browser -->
+            <!-- type=text + inputmode numeric, biar OnlyNumberDirective yang pegang kontrol, bukan browser -->
             <input
               matInput
               type="text"
@@ -93,7 +92,6 @@
             <mat-error *ngIf="form.controls.status.hasError('required')">Status is required</mat-error>
           </mat-form-field>
 
-          <!-- FIX GROUP: pisah jadi 2 field, jangan tumpuk input + select dalam 1 mat-form-field -->
           <div class="form-field group-field">
             <mat-form-field appearance="outline" class="form-field" hideRequiredMarker>
               <mat-label>Search Group</mat-label>
@@ -101,7 +99,7 @@
                 matInput
                 placeholder="Search group..."
                 [value]="groupSearch"
-                (input)="onGroupSearch($any($event.target).value)"
+                (input)="onGroupSearch($event)"
                 autocomplete="off"
               />
             </mat-form-field>
@@ -131,10 +129,9 @@
           </mat-form-field>
         </div>
 
-        <!-- Tombol pindah ke dalam <form> supaya ngSubmit jalan -->
         <div class="form-actions" align="end">
           <button mat-button type="button" (click)="cancel()" [disabled]="isSubmitting">Cancel</button>
-          <!-- FIX UTAMA: jangan disabled kalau form.invalid. Biar save() jalan dan markAllAsTouched tampilkan error -->
+          <!-- Jangan disabled kalau form.invalid. Biar save() jalan dan markAllAsTouched tampilkan error -->
           <button
             mat-raised-button
             color="primary"
@@ -146,7 +143,5 @@
         </div>
       </form>
     </mat-card-content>
-
-    <!-- HAPUS mat-card-actions yang lama di luar form, karena tombol sudah pindah ke dalam form -->
   </mat-card>
 </div>

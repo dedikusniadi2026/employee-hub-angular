@@ -1,26 +1,26 @@
-import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
+import { ApplicationConfig, LOCALE_ID, provideZonelessChangeDetection } from '@angular/core';
 import { provideRouter } from '@angular/router';
+import { provideHttpClient } from '@angular/common/http';
 import { provideAnimations } from '@angular/platform-browser/animations';
+import { registerLocaleData } from '@angular/common';
+import localeId from '@angular/common/locales/id';
 import { provideToastr } from 'ngx-toastr';
-
-import { provideNativeDateAdapter } from '@angular/material/core';
 
 import { routes } from './app.routes';
 
+registerLocaleData(localeId);
+
 export const appConfig: ApplicationConfig = {
   providers: [
-    provideBrowserGlobalErrorListeners(),
+    provideZonelessChangeDetection(),
     provideRouter(routes),
+    provideHttpClient(),
     provideAnimations(),
-    provideNativeDateAdapter(),
     provideToastr({
+      timeOut: 3000,
       positionClass: 'toast-top-right',
       preventDuplicates: true,
-      newestOnTop: true,
-      progressBar: true,
-      closeButton: true,
-      timeOut: 3200,
-      extendedTimeOut: 1200,
     }),
+    { provide: LOCALE_ID, useValue: 'id' },
   ],
 };

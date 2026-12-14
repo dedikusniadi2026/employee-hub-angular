@@ -1,5 +1,5 @@
-import { Component, inject, OnDestroy, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, inject, OnDestroy, OnInit, PLATFORM_ID } from '@angular/core';
+import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subject, takeUntil } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
@@ -25,6 +25,7 @@ export class EmployeeDetailComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly employeeService = inject(EmployeeService);
   private readonly toastr = inject(ToastrService);
+  private readonly platformId = inject(PLATFORM_ID);
   private readonly destroy$ = new Subject<void>();
 
   employee: Employee | undefined;
@@ -35,30 +36,56 @@ export class EmployeeDetailComponent implements OnInit, OnDestroy {
       this.loadEmployee(params.get('id'));
     });
   }
-  ngOnDestroy(): void { this.destroy$.next(); this.destroy$.complete(); }
-  backToEmployeeList(): void { this.router.navigate([APP_ROUTES.employees]); }
+
+  ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
+  }
+
+  backToEmployeeList(): void {
+    this.router.navigate([APP_ROUTES.employees]);
+  }
 
   getInitials(e: Employee): string {
     const f = (e.firstName || '').trim().charAt(0);
     const l = (e.lastName || '').trim().charAt(0);
     return `${f}${l}`.toUpperCase() || '?';
   }
+
   formatBasicSalary(value: number | undefined | null): string {
     const amount = typeof value === 'number' && Number.isFinite(value) ? value : 0;
     return salaryFormatter.format(amount).replace('Rp', 'Rp.');
   }
+
   private loadEmployee(idParam: string | null): void {
-    this.isNotFound = false; this.employee = undefined;
-    if (idParam == null || idParam.trim() === '') { this.handleNotFound('ID karyawan tidak valid'); return; }
+    this.isNotFound = false;
+    this.employee = undefined;
+    if (idParam == null || idParam.trim() === '') {
+      this.handleNotFound('ID karyawan tidak valid');
+      return;
+    }
     const id = Number(idParam);
-    if (!Number.isInteger(id) || id <= 0) { this.handleNotFound('ID karyawan tidak valid'); return; }
+    if (!Number.isInteger(id) || id <= 0) {
+      this.handleNotFound('ID karyawan tidak valid');
+      return;
+    }
     const found = this.employeeService.getEmployee(id);
-    if (!found) { this.handleNotFound('Karyawan tidak ditemukan'); return; }
+    if (!found) {
+      this.handleNotFound('Karyawan tidak ditemukan');
+      return;
+    }
     this.employee = found;
   }
+
   private handleNotFound(message: string): void {
     this.isNotFound = true;
     this.employee = undefined;
+
+    // JANGAN panggil toastr di server. ngx-toastr pakai window, server tidak punya window.
+    // Card "Employee not found" di HTML sudah cukup untuk server.
+    if (!isPlatformBrowser(this.platformId)) {
+      return;
+    }
     this.toastr.error(message, 'Error');
   }
 }

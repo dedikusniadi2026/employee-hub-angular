@@ -36,7 +36,6 @@ import {
 import { filterGroups } from '../../utils/group-filter.util';
 import { OnlyNumberDirective } from '../../shared/only-number.directive';
 
-// Samakan dengan Add: spasi doang ditolak
 function noWhitespaceValidator(
   control: AbstractControl
 ): ValidationErrors | null {
@@ -80,13 +79,10 @@ export class EditEmployeeComponent {
   filteredGroups = [...this.groups];
   isSubmitting = false;
 
-  // Simpan id asli di luar form. JANGAN masukkan id ke form.
-  // Kalau id ada di form, user bisa ganti id dan menimpa data orang lain.
   private readonly originalId = this.dialogData.employee.id;
   private readonly originalEmployee = this.dialogData.employee;
 
   form = this.formBuilder.group({
-    // FIX: id DIHAPUS dari form
     username: [
       this.dialogData.employee.username,
       [Validators.required, noWhitespaceValidator, Validators.maxLength(50)],
@@ -139,7 +135,6 @@ export class EditEmployeeComponent {
     const username = (formValue.username ?? '').trim();
     const email = (formValue.email ?? '').trim().toLowerCase();
 
-    // Validasi Invalid Date di sini, jangan kirim Invalid Date ke service
     const birthDateRaw = formValue.birthDate;
     const birthDate = birthDateRaw ? new Date(birthDateRaw as any) : new Date(NaN);
     if (isNaN(birthDate.getTime())) {
@@ -148,16 +143,10 @@ export class EditEmployeeComponent {
       return;
     }
 
-    // Cek duplikat di sini TIDAK cukup, karena service juga cek.
-    // Tapi kita tampilkan error di form supaya user tahu, bukan diam-diam throw.
-    // Pengecekan final tetap di service + di List (try/catch).
-    // Di sini kita TIDAK panggil service, karena Edit tidak inject service.
-    // Jadi kita kirim data yang sudah bersih, List + Service yang validasi final.
-
     this.isSubmitting = true;
 
     const updatedEmployee: Employee = {
-      id: this.originalId, // Pakai id asli, bukan dari form
+      id: this.originalId,
       username,
       firstName: (formValue.firstName ?? '').trim(),
       lastName: (formValue.lastName ?? '').trim(),
@@ -173,7 +162,6 @@ export class EditEmployeeComponent {
   }
 
   async close(): Promise<void> {
-    // FIX: sama seperti Add, kalau form kotor tanya dulu
     if (!this.form.dirty) {
       this.dialogRef.close();
       return;

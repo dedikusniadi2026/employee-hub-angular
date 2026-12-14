@@ -1,5 +1,5 @@
-import { Component, inject, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, inject, PLATFORM_ID, afterNextRender } from '@angular/core';
+import { CommonModule, isPlatformBrowser } from '@angular/common';
 import {
   FormBuilder,
   ReactiveFormsModule,
@@ -38,11 +38,12 @@ function noWhitespaceValidator(control: AbstractControl): ValidationErrors | nul
   templateUrl: './login.component.html',
   styleUrl: './login.component.scss',
 })
-export class LoginComponent implements OnInit {
+export class LoginComponent {
   private fb = inject(FormBuilder);
   private auth = inject(AuthService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
+  private readonly platformId = inject(PLATFORM_ID);
 
   submitted = false;
   errorMessage = '';
@@ -60,11 +61,15 @@ export class LoginComponent implements OnInit {
     ],
   });
 
-  ngOnInit(): void {
-    // FIX: kalau sudah login, jangan tampilkan form login lagi
-    if (this.auth.isLoggedIn()) {
-      this.router.navigateByUrl(this.getSafeReturnUrl());
-    }
+  constructor() {
+    afterNextRender(() => {
+      if (!isPlatformBrowser(this.platformId)) {
+        return;
+      }
+      if (this.auth.isLoggedIn()) {
+        this.router.navigateByUrl(this.getSafeReturnUrl());
+      }
+    });
   }
 
   login(): void {
@@ -80,7 +85,6 @@ export class LoginComponent implements OnInit {
       return;
     }
 
-    // FIX: username di-trim, password JANGAN di-trim
     const username = (this.loginForm.get('username')?.value ?? '').trim();
     const password = this.loginForm.get('password')?.value ?? '';
 
@@ -96,11 +100,9 @@ export class LoginComponent implements OnInit {
     }
 
     if (success) {
-      // FIX: baca returnUrl dari guard, jangan selalu ke /employees
       this.router.navigateByUrl(this.getSafeReturnUrl());
     } else {
       this.errorMessage = 'Username atau Password salah';
-      // Kosongkan password saja, username biar tetap terisi supaya user tidak ketik ulang
       this.loginForm.get('password')?.setValue('');
     }
   }
@@ -112,9 +114,6 @@ export class LoginComponent implements OnInit {
   private getSafeReturnUrl(): string {
     const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl') || '/employees';
 
-    // FIX: cegah Open Redirect.
-    // Kalau returnUrl = "https://phishing.com", jangan ikuti.
-    // Hanya boleh URL internal yang diawali / tapi bukan // (protocol-relative)
     if (!returnUrl.startsWith('/') || returnUrl.startsWith('//')) {
       return '/employees';
     }
