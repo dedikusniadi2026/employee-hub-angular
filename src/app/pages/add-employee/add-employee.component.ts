@@ -78,7 +78,6 @@ export class AddEmployeeComponent {
   groupSearch = '';
   filteredGroups = [...this.groups];
 
-  // Cegah double submit saat user klik Save 2 kali cepat.
   isSubmitting = false;
 
   form = this.formBuilder.group({
@@ -133,11 +132,9 @@ export class AddEmployeeComponent {
 
     const formValue = this.form.getRawValue();
 
-    // Normalisasi: trim + email lowercase.
     const username = (formValue.username ?? '').trim();
     const email = (formValue.email ?? '').trim().toLowerCase();
 
-    // Pakai method service, jangan load 100 data cuma untuk cek duplikat.
     if (this.employeeService.isUsernameTaken(username)) {
       this.form.get('username')?.setErrors({ duplicate: true });
       this.form.get('username')?.markAsTouched();
@@ -152,7 +149,6 @@ export class AddEmployeeComponent {
       showEmployeeAddedToast(this.toastr, newEmployee);
       this.router.navigate([APP_ROUTES.employees]);
     } catch (error) {
-      // Jangan biarkan throw diam. Tampilkan pesan ke user.
       this.toastr.error(
         error instanceof Error ? error.message : 'Gagal menyimpan employee.',
         'Error'

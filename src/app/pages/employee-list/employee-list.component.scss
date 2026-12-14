@@ -43,7 +43,7 @@
   background: #fff;
   border: 1px solid #e5e7eb;
   border-radius: 12px;
-  padding: 16px 16px 4px; // bawah 4px, karena mat-form-field sudah punya margin bawah sendiri
+  padding: 16px 16px 4px; 
   margin-bottom: 16px;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
@@ -51,7 +51,7 @@
 .filters-row {
   display: flex;
   gap: 12px;
-  align-items: flex-start; // JANGAN center. Input punya error space di bawah, jadi harus flex-start
+  align-items: flex-start;
   flex-wrap: wrap;
 }
 
@@ -59,7 +59,6 @@
   flex: 1 1 220px;
   min-width: 200px;
 
-  // Hilangkan margin bawah bawaan Material yang bikin card kelihatan ada space kosong
   ::ng-deep .mat-mdc-form-field-subscript-wrapper {
     display: none;
   }
@@ -73,19 +72,15 @@
 }
 
 .clear-btn {
-  // Samakan tinggi dengan input Material outline: 56px
   height: 56px;
   flex-shrink: 0;
   padding: 0 16px;
   border-radius: 8px;
   font-weight: 600;
   white-space: nowrap;
-
-  // Biar tidak kelihatan melayang, samakan dengan tinggi input
   margin-top: 0;
 }
 
-// Di HP, tombol full width di bawah, bukan mepet di samping input
 @media (max-width: 640px) {
   .filters-row {
     flex-direction: column;
@@ -116,7 +111,6 @@
 
 .employee-table {
   width: 100%;
-  // 10 kolom butuh ruang. Jangan paksa 800px.
   min-width: 1100px;
 
   th.mat-mdc-header-cell {
@@ -149,7 +143,6 @@
     }
   }
 
-  // Kolom yang teksnya panjang jangan dipaksa 1 baris sampai gepeng.
   .mat-column-description {
     min-width: 180px;
     max-width: 280px;
@@ -192,7 +185,6 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  // Flat, 1 warna. Bukan gradient. Lebih banking, tidak kelihatan AI.
   background: #e8eef7;
   color: #2459a6;
   display: flex;
@@ -309,8 +301,6 @@
   margin: 6px 0 0;
 }
 
-// WAJIB: toast kuning untuk Edit dummy, merah untuk Delete dummy.
-// Tanpa ini, soal "warna berbeda" tidak terpenuhi.
 .toast-warning {
   background-color: #fef08a !important;
   color: #854d0e !important;
@@ -361,9 +351,6 @@
     border-radius: 8px;
   }
 
-  // Di mobile: JANGAN matikan scroll horizontal.
-  // 10 kolom tetap scroll, daripada diremas sampai tidak kebaca.
-  // Sembunyikan kolom yang paling tidak penting saja.
   .employee-table {
     min-width: 900px;
 

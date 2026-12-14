@@ -81,8 +81,6 @@ export class EmployeeDetailComponent implements OnInit, OnDestroy {
     this.isNotFound = true;
     this.employee = undefined;
 
-    // JANGAN panggil toastr di server. ngx-toastr pakai window, server tidak punya window.
-    // Card "Employee not found" di HTML sudah cukup untuk server.
     if (!isPlatformBrowser(this.platformId)) {
       return;
     }

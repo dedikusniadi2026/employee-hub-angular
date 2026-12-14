@@ -124,7 +124,6 @@ export class EmployeeListComponent implements OnInit, AfterViewInit, OnDestroy {
     this.router.navigate([APP_ROUTES.employeeDetail(employee.id)]);
   }
 
-  // SOAL: Edit adalah DUMMY. Hanya toast kuning, data TIDAK diubah.
   editEmployee(employee: Employee): void {
     if (!employee) {
       return;
@@ -136,7 +135,6 @@ export class EmployeeListComponent implements OnInit, AfterViewInit, OnDestroy {
     );
   }
 
-  // SOAL: Delete adalah DUMMY. Hanya toast merah, data TIDAK dihapus.
   deleteEmployee(employee: Employee): void {
     if (!employee) {
       return;
