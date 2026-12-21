@@ -35,6 +35,10 @@ export const routes: Routes = [
         component: EmployeeListComponent,
       },
       {
+        path: 'employees/:id/edit',
+        component: AddEmployeeComponent,
+      },
+      {
         path: 'employees/add',
         component: AddEmployeeComponent,
       },

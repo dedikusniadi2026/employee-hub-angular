@@ -30,6 +30,44 @@ export class EmployeeService {
     return { ...found, birthDate: new Date(found.birthDate) };
   }
 
+  updateEmployee(id: number, updated: Omit<Employee, 'id'>): Employee {
+  const index = this.employees.findIndex((e) => e.id === id);
+  if (index === -1) {
+    throw new Error('Employee tidak ditemukan');
+  }
+
+  const username = (updated.username ?? '').trim();
+  if (!username) {
+    throw new Error('Username wajib diisi');
+  }
+  if (this.isUsernameTaken(username, id)) {
+    throw new Error('Username sudah dipakai');
+  }
+  if (updated.basicSalary == null || updated.basicSalary < 0) {
+    throw new Error('Basic salary tidak boleh negatif');
+  }
+
+  const employee: Employee = {
+    ...updated,
+    id,
+    username,
+    email: (updated.email ?? '').trim().toLowerCase(),
+    firstName: (updated.firstName ?? '').trim(),
+    lastName: (updated.lastName ?? '').trim(),
+    description: (updated.description ?? '').trim(),
+    birthDate: new Date(updated.birthDate),
+  };
+
+  this.employees[index] = employee;
+  return { ...employee, birthDate: new Date(employee.birthDate) };
+}
+
+deleteEmployee(id: number): boolean {
+  const before = this.employees.length;
+  this.employees = this.employees.filter((e) => e.id !== id);
+  return this.employees.length < before;
+}
+
   addEmployee(newEmployee: Omit<Employee, 'id'>): Employee {
     const username = (newEmployee.username ?? '').trim();
     if (!username) {

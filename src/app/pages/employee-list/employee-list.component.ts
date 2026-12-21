@@ -9,7 +9,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { Subject, debounceTime, distinctUntilChanged, takeUntil } from 'rxjs';
+import { Subject, debounceTime, takeUntil } from 'rxjs';
 
 import { MatTableDataSource, MatTableModule } from '@angular/material/table';
 import { MatPaginator, MatPaginatorModule, PageEvent } from '@angular/material/paginator';
@@ -20,6 +20,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { ToastrService } from 'ngx-toastr';
+import Swal from 'sweetalert2';
 
 import { Employee } from '../../models/employee';
 import { EmployeeService } from '../../services/employee.service';
@@ -91,8 +92,10 @@ export class EmployeeListComponent implements OnInit, AfterViewInit, OnDestroy {
     this.setupSorting();
     this.loadEmployees();
 
+    // distinctUntilChanged dihapus: Subject<void> selalu mengirim undefined,
+    // jadi semua ketikan setelah yang pertama dibuang.
     this.filterChange$
-      .pipe(debounceTime(300), distinctUntilChanged(), takeUntil(this.destroy$))
+      .pipe(debounceTime(300), takeUntil(this.destroy$))
       .subscribe(() => this.applyFilter());
   }
 
@@ -125,24 +128,67 @@ export class EmployeeListComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   editEmployee(employee: Employee): void {
-    if (!employee) {
+    if (!employee?.id) {
       return;
     }
-    this.toastr.warning(
-      `Edit ${employee.firstName ?? ''} ${employee.lastName ?? ''} (dummy)`,
-      'Edit',
-      { toastClass: 'toast toast-warning' }
-    );
+    this.persistFilterState();
+    this.router.navigate(['/employees', employee.id, 'edit']);
   }
 
-  deleteEmployee(employee: Employee): void {
+  async deleteEmployee(employee: Employee): Promise<void> {
     if (!employee) {
       return;
     }
-    this.toastr.error(
-      `Delete ${employee.firstName ?? ''} ${employee.lastName ?? ''} (dummy)`,
+
+    const result = await Swal.fire({
+      title: 'Delete employee?',
+      text: `${employee.firstName} ${employee.lastName} (${employee.username}) akan dihapus.`,
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: 'Yes, delete',
+      cancelButtonText: 'No',
+      reverseButtons: true,
+      focusCancel: true,
+      customClass: {
+        popup: 'delete-confirm-popup',
+        icon: 'delete-confirm-icon',
+        title: 'delete-confirm-title',
+        htmlContainer: 'delete-confirm-message',
+        actions: 'delete-confirm-actions',
+        confirmButton: 'delete-confirm-button',
+        cancelButton: 'delete-cancel-button',
+      },
+      buttonsStyling: false,
+    });
+
+    if (!result.isConfirmed) {
+      return;
+    }
+
+    const deleted = this.employeeService.deleteEmployee(employee.id);
+
+    if (!deleted) {
+      this.toastr.error('Employee tidak ditemukan', 'Delete', {
+        toastClass: 'ngx-toastr toast-delete',
+      });
+      return;
+    }
+
+    this.loadEmployees();
+
+    if (this.paginator && this.dataSource.data.length > 0) {
+      const lastPage = Math.max(0, this.paginator.getNumberOfPages() - 1);
+      if (this.paginator.pageIndex > lastPage) {
+        this.paginator.pageIndex = lastPage;
+        this.pageIndex = lastPage;
+        this.persistFilterState();
+      }
+    }
+
+    this.toastr.success(
+      `${employee.firstName} ${employee.lastName} berhasil dihapus`,
       'Delete',
-      { toastClass: 'toast toast-error' }
+      { toastClass: 'ngx-toastr toast-delete' }
     );
   }
 
@@ -163,10 +209,7 @@ export class EmployeeListComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   applyFilter(): void {
-    this.usernameFilter = this.usernameFilter.trim();
-    this.emailFilter = this.emailFilter.trim();
     this.pageIndex = 0;
-
     this.persistFilterState();
     this.reloadAndResetToFirstPage();
   }

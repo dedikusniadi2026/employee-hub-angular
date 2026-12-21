@@ -119,8 +119,10 @@
 
 @media (max-width: 480px) {
   #toast-container.toast-top-right {
-    top: 12px !important;
-    right: 12px !important;
+    position: fixed;
+  z-index: 999999;
+  top: 18px !important;
+  right: 18px !important;
     width: calc(100vw - 24px);
   }
 
